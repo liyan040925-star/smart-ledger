@@ -1,0 +1,112 @@
+// Vercel serverless 版 Mini App API(零依赖)
+const crypto = require('crypto');
+
+const CONFIG = {
+  botToken: process.env.BOT_TOKEN || '9075999308:AAEom3ylrMpMZ-ikUh1rBkM764TP4aNjrO0',
+  botUsername: 'dramarefinery_Bot',
+  platformName: process.env.PLATFORM_NAME || 'DramaRefinery',
+  totalEpisodes: 12,
+  freeEpisodes: 1,
+  unlockPerInvite: 3,
+  inviteWatchCount: 3,
+  inviteReward: 300,
+  newUserBonus: 200,
+  pointsPerEpisode: 100,
+  starsPerEpisode: 100,
+};
+
+const users = new Map();
+const urgeCount = {};
+
+function getOrCreate(userId) {
+  if (!users.has(userId)) {
+    users.set(userId, { userId, points: 0, invited: [], invitedBy: null, watched: new Set(), unlockedUpTo: CONFIG.freeEpisodes, rewardedInviter: false });
+  }
+  return users.get(userId);
+}
+
+function verifyInitData(initData, botToken) {
+  try {
+    const params = new URLSearchParams(initData);
+    const hash = params.get('hash');
+    if (!hash) return { ok: false };
+    params.delete('hash');
+    const dcs = Array.from(params.entries()).map(([k, v]) => `${k}=${v}`).sort((a, b) => a.localeCompare(b)).join('\n');
+    const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+    const calc = crypto.createHmac('sha256', secretKey).update(dcs).digest('hex');
+    if (calc !== hash) return { ok: false };
+    return { ok: true, user: JSON.parse(params.get('user') || '{}') };
+  } catch (e) { return { ok: false }; }
+}
+
+function resolveUser(initData, testUserId) {
+  if (initData) { const v = verifyInitData(initData, CONFIG.botToken); if (v.ok) return v.user.id; }
+  if (testUserId) return Number(testUserId);
+  return 888888;
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let d = '';
+    req.on('data', (c) => (d += c));
+    req.on('end', () => { try { resolve(JSON.parse(d || '{}')); } catch { resolve({}); } });
+  });
+}
+
+module.exports = async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const body = await readBody(req);
+  const send = (obj) => res.status(200).json(obj);
+
+  if (url.pathname === '/api/init') {
+    const userId = resolveUser(body.initData, body.userId);
+    const u = getOrCreate(userId);
+    send({ userId, points: u.points, unlockedUpTo: u.unlockedUpTo, totalEpisodes: CONFIG.totalEpisodes, freeEpisodes: CONFIG.freeEpisodes, inviteWatchCount: CONFIG.inviteWatchCount, unlockPerInvite: CONFIG.unlockPerInvite, invitedCount: u.invited.length, watched: [...u.watched], config: { platformName: CONFIG.platformName, pointsPerEpisode: CONFIG.pointsPerEpisode, starsPerEpisode: CONFIG.starsPerEpisode } });
+    return;
+  }
+  if (url.pathname === '/api/invite') {
+    const inviteeId = resolveUser(body.initData, body.userId);
+    const inviterId = body.inviterId;
+    const u = getOrCreate(inviteeId);
+    if (inviterId && inviterId !== inviteeId && !u.invitedBy) {
+      u.invitedBy = inviterId;
+      const inviter = getOrCreate(inviterId);
+      if (!inviter.invited.includes(inviteeId)) inviter.invited.push(inviteeId);
+      u.points += CONFIG.newUserBonus;
+    }
+    send({ ok: true, invitedBy: u.invitedBy });
+    return;
+  }
+  if (url.pathname === '/api/watch') {
+    const userId = resolveUser(body.initData, body.userId);
+    const u = getOrCreate(userId);
+    const ep = Number(body.episode);
+    if (ep) u.watched.add(ep);
+    let rewarded = false;
+    if (u.watched.size >= CONFIG.inviteWatchCount && u.invitedBy && !u.rewardedInviter) {
+      u.rewardedInviter = true;
+      const inviter = getOrCreate(u.invitedBy);
+      inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + CONFIG.unlockPerInvite, CONFIG.totalEpisodes - 2);
+      inviter.points += CONFIG.inviteReward;
+      rewarded = true;
+    }
+    send({ ok: true, watched: [...u.watched], rewarded, unlockedUpTo: u.unlockedUpTo, points: u.points });
+    return;
+  }
+  if (url.pathname === '/api/urge') {
+    const drama = body.drama || '默认剧';
+    urgeCount[drama] = (urgeCount[drama] || 0) + 1;
+    send({ ok: true, drama, urgeCount: urgeCount[drama] });
+    return;
+  }
+  if (url.pathname === '/api/invoice') {
+    const r = await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/createInvoiceLink`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '解锁 1 集', description: '用 Stars 解锁下一集', payload: 'unlock_' + Date.now(), currency: 'XTR', prices: [{ label: '解锁 1 集', amount: CONFIG.starsPerEpisode }] }),
+    }).then((x) => x.json());
+    if (r.ok) send({ ok: true, invoiceUrl: r.result });
+    else send({ ok: false, error: r.description });
+    return;
+  }
+  send({ ok: false, error: 'unknown api' });
+};
