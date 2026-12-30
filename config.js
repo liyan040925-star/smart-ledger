@@ -2,6 +2,7 @@
 module.exports = {
   botToken: '9075999308:AAEom3ylrMpMZ-ikUh1rBkM764TP4aNjrO0',
   botUsername: '@dramarefinery_Bot',
+  groupUsername: 'dramarefinery',   // 群 username(投票链接用)
   // 群按钮跳转 Bot 私聊(深链),私聊里再点 web_app 打开 Mini App
   botDeepLink: 'https://t.me/dramarefinery_Bot?startapp=watch',
 

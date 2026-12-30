@@ -54,6 +54,14 @@ function readBody(req) {
   });
 }
 
+async function sendGroupNotice(text) {
+  if (!CONFIG.groupChatId) return;
+  await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: CONFIG.groupChatId, text }),
+  }).catch(() => {});
+}
+
 module.exports = async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const body = await readBody(req);

@@ -82,7 +82,8 @@ let pollMessageId = null; // 保存投票消息,避免重复发起
 
 async function cmdPoll(chatId) {
   if (pollMessageId) {
-    await callApi('sendMessage', { chat_id: chatId, text: '🗳️ 投票已发起,请在上方投票消息里参与(每人一票,进度累计)。' });
+    const link = 'https://t.me/' + config.groupUsername + '/' + pollMessageId;
+    await callApi('sendMessage', { chat_id: chatId, text: '🗳️ 投票进行中,点这里参与 👇\n' + link });
     return;
   }
   const r = await callApi('sendPoll', {
