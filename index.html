@@ -231,6 +231,8 @@
 
   // ===== 初始化 =====
   async function init() {
+    // 请求 Bot 推送权限(解锁通知/新剧通知用)
+    if (inTelegram && tg.requestWriteAccess) { try { tg.requestWriteAccess(() => {}); } catch(e){} }
     document.getElementById('env').textContent = inTelegram
       ? '✅ TG 环境 · userId 识别中…'
       : '⚠️ 浏览器模式(模拟数据)';
