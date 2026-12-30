@@ -64,6 +64,17 @@
   <div class="grid" id="grid"></div>
 </div>
 
+<!-- 邀请链接弹窗 -->
+<div class="overlay" id="ovInvite">
+  <div class="modal">
+    <h2>📤 邀请好友解锁</h2>
+    <p>把下面的链接发给好友或发到群里,好友看满 <span id="invCount">3</span> 集你就能解锁:</p>
+    <div style="background:#1e232d;padding:10px;border-radius:8px;font-size:12px;word-break:break-all;margin-bottom:12px;color:#9aa0aa;" id="invLink"></div>
+    <button class="btn btn-invite" onclick="copyInviteLink()">📋 复制邀请链接</button>
+    <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+  </div>
+</div>
+
 <!-- 卡点弹窗 -->
 <div class="overlay" id="ovPaywall">
   <div class="modal">
@@ -158,24 +169,41 @@
   }
 
   // ===== 分享卡片(邀请好友) =====
+  let inviteLink = '';
+
   function share() {
     closeModal();
-    const short = String(myUserId); // startapp 短码 = 我的 userId(生产可加密)
-    const link = `https://t.me/${state.config.platformName === 'DramaRefinery' ? 'dramarefinery_Bot' : 'dramarefinery_Bot'}?startapp=${short}`;
+    const short = String(myUserId);
+    inviteLink = 'https://t.me/dramarefinery_Bot?startapp=' + short;
+    // 优先:分享卡片(需 TG 客户端较新版本支持)
     if (inTelegram && tg.shareMessage && tg.savePreparedInlineMessage) {
       tg.savePreparedInlineMessage('invite_' + Date.now(), {
         type: 'article',
         id: 'inv',
-        title: `我卡在第 ${currentPaywallEp} 集了,帮我看 ${state.inviteWatchCount} 集,我就能接着看`,
-        description: `这 ${state.inviteWatchCount} 集你免费,点开就能看`,
+        title: '我卡在第 ' + currentPaywallEp + ' 集了,帮我看 ' + state.inviteWatchCount + ' 集,我就能接着看',
+        description: '这 ' + state.inviteWatchCount + ' 集你免费,点开就能看',
         input_message_content: { message_text: '🎬 帮我看 3 集短剧,解锁后续剧情!' },
-        reply_markup: { inline_keyboard: [[{ text: '🎬 从第 1 集开始', url: link }]] },
+        reply_markup: { inline_keyboard: [[{ text: '🎬 从第 1 集开始', url: inviteLink }]] },
       }, (res) => {
-        if (res && res.id) tg.shareMessage(res.id, (shared) => { if (shared) showToast('✅ 已发出邀请卡片'); });
+        if (res && res.id) { tg.shareMessage(res.id, (shared) => { if (shared) showToast('✅ 已发出邀请卡片'); }); }
+        else showInviteLink();
       });
     } else {
-      showToast('模拟分享链接:\n' + link);
-      console.log('分享链接:', link);
+      showInviteLink();
+    }
+  }
+
+  function showInviteLink() {
+    document.getElementById('invLink').textContent = inviteLink;
+    document.getElementById('invCount').textContent = state.inviteWatchCount;
+    document.getElementById('ovInvite').classList.add('show');
+  }
+
+  function copyInviteLink() {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(inviteLink).then(() => showToast('✅ 链接已复制,去发给好友或发到群里')).catch(() => showToast('邀请链接:\n' + inviteLink));
+    } else {
+      showToast('邀请链接:\n' + inviteLink);
     }
   }
 

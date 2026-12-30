@@ -144,6 +144,12 @@ async function handleApi(req, res, url) {
       inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + CONFIG.unlockPerInvite, CONFIG.totalEpisodes - 2);
       inviter.points += CONFIG.inviteReward;
       rewarded = true;
+      // 给邀请人发解锁通知(Bot 主动推送)
+      await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: u.invitedBy, text: `🎉 你的好友看满 ${CONFIG.inviteWatchCount} 集!已解锁 ${CONFIG.unlockPerInvite} 集,积分 +${CONFIG.inviteReward}` }),
+      }).catch((e) => console.error('解锁通知失败', e.message));
     }
     json(res, { ok: true, watched: [...u.watched], rewarded, unlockedUpTo: u.unlockedUpTo, points: u.points });
     return;

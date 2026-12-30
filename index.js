@@ -63,6 +63,7 @@ const HELP_TEXT =
 /buy - 用 Stars 解锁剧集
 /slice - 手动发切片(测试)
 /report - 手动发战报(测试)
+/newnotify - 发新剧通知
 /progress - 查询我的邀请进度
 /top - 查看本周拉新榜
 /help - 帮助`;
@@ -138,6 +139,18 @@ async function cmdBuy(chatId) {
 }
 
 // ===== 手动触发(测试用) =====
+async function cmdNewNotify(chatId) {
+  if (!groupChatId) {
+    await callApi('sendMessage', { chat_id: chatId, text: '⚠️ 未记录群 chat_id,请先在群里发条消息' });
+    return;
+  }
+  const text = `🎬 新剧上线!\n\n🔥 《新剧名》今天开播,前 1 集免费\n霸总 · 逆袭 · 甜宠 · 复仇……应有尽有\n\n👇 点下方按钮立即追剧`;
+  const r = await callApi('sendMessage', {
+    chat_id: groupChatId, text,
+    reply_markup: { inline_keyboard: [[{ text: '🔥 立即追剧', url: config.botDeepLink }]] },
+  });
+  await callApi('sendMessage', { chat_id: chatId, text: r.ok ? '✅ 新剧通知已发到群' : '❌ ' + (r.description || r.error) });
+}
 async function cmdSlice(chatId) {
   if (!groupChatId) {
     await callApi('sendMessage', { chat_id: chatId, text: '⚠️ 未记录群 chat_id,请先在群里发条消息' });
@@ -187,6 +200,7 @@ async function handleCommand(msg) {
     case '/buy': await cmdBuy(chatId); break;
     case '/slice': await cmdSlice(chatId); break;
     case '/report': await cmdReport(chatId); break;
+    case '/newnotify': await cmdNewNotify(chatId); break;
     case '/progress': await cmdProgress(chatId, userId); break;
     case '/top': await cmdTop(chatId); break;
     case '/help':
@@ -326,6 +340,7 @@ async function main() {
       { command: 'buy', description: '用 Stars 解锁剧集' },
       { command: 'slice', description: '手动发切片' },
       { command: 'report', description: '手动发战报' },
+      { command: 'newnotify', description: '发新剧通知' },
       { command: 'progress', description: '查询邀请进度' },
       { command: 'top', description: '本周拉新榜' },
       { command: 'help', description: '帮助' },
