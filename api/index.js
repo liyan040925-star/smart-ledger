@@ -74,6 +74,7 @@ module.exports = async (req, res) => {
       const inviter = getOrCreate(inviterId);
       if (!inviter.invited.includes(inviteeId)) inviter.invited.push(inviteeId);
       u.points += CONFIG.newUserBonus;
+      await sendGroupNotice(`🎉 新用户 ${inviteeId} 通过邀请加入,得 ${CONFIG.newUserBonus} 积分!`);
     }
     send({ ok: true, invitedBy: u.invitedBy });
     return;

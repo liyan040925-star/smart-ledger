@@ -132,6 +132,7 @@ async function handleApi(req, res, url) {
       if (!inviter.invited.includes(inviteeId)) inviter.invited.push(inviteeId);
       // 被邀请人得 200 积分(新用户福利)
       u.points += CONFIG.newUserBonus;
+      await sendGroupNotice(`🎉 新用户 ${inviteeId} 通过邀请加入,得 ${CONFIG.newUserBonus} 积分!`);
       console.log(`[invite] ${inviterId} 邀请了 ${inviteeId}`);
     }
     json(res, { ok: true, invitedBy: u.invitedBy });
