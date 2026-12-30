@@ -81,6 +81,7 @@
     <h2>🔒 想看第 <span id="pwEp">2</span> 集?</h2>
     <p>邀请 <b>1</b> 位好友看满 <span id="pwCount">3</span> 集,立即解锁 <span id="pwStep">3</span> 集。<br>好友点进来前 3 集免费,你得 <b id="pwReward">300</b> 积分。</p>
     <button class="btn btn-stars" onclick="payStars()">⭐ 付费解锁(Stars)</button>
+    <button class="btn btn-invite" onclick="unlockWithPoints()">💰 用 100 积分解锁</button>
     <button class="btn btn-invite" onclick="share()">邀请好友解锁(免费)</button>
     <button class="btn btn-ghost" onclick="closeModal()">取消</button>
   </div>
@@ -204,6 +205,20 @@
       navigator.clipboard.writeText(inviteLink).then(() => showToast('✅ 链接已复制,去发给好友或发到群里')).catch(() => showToast('邀请链接:\n' + inviteLink));
     } else {
       showToast('邀请链接:\n' + inviteLink);
+    }
+  }
+
+  // ===== 用积分解锁 =====
+  async function unlockWithPoints() {
+    closeModal();
+    const r = await api('/api/unlock-points', { episode: currentPaywallEp });
+    if (r.ok) {
+      state.points = r.points;
+      state.unlockedUpTo = r.unlockedUpTo;
+      render();
+      showToast('✅ 已用 ' + state.config.pointsPerEpisode + ' 积分解锁第 ' + currentPaywallEp + ' 集!');
+    } else {
+      showToast('⚠️ ' + (r.error || '解锁失败') + '(当前 ' + r.points + ' 积分)');
     }
   }
 

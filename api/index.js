@@ -5,6 +5,7 @@ const CONFIG = {
   botToken: process.env.BOT_TOKEN || '9075999308:AAEom3ylrMpMZ-ikUh1rBkM764TP4aNjrO0',
   botUsername: 'dramarefinery_Bot',
   platformName: process.env.PLATFORM_NAME || 'DramaRefinery',
+  groupChatId: process.env.GROUP_CHAT_ID || null, // 群 chat_id(通报用)
   totalEpisodes: 12,
   freeEpisodes: 1,
   unlockPerInvite: 3,
@@ -89,6 +90,7 @@ module.exports = async (req, res) => {
       inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + CONFIG.unlockPerInvite, CONFIG.totalEpisodes - 2);
       inviter.points += CONFIG.inviteReward;
       rewarded = true;
+      await sendGroupNotice(`🎉 用户 ${inviter.userId} 邀请好友解锁了 ${CONFIG.unlockPerInvite} 集,积分 +${CONFIG.inviteReward}!`);
       // 给邀请人发解锁通知(Bot 主动推送)
       await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
         method: 'POST',
@@ -97,6 +99,21 @@ module.exports = async (req, res) => {
       }).catch((e) => console.error('解锁通知失败', e.message));
     }
     send({ ok: true, watched: [...u.watched], rewarded, unlockedUpTo: u.unlockedUpTo, points: u.points });
+    return;
+  }
+  if (url.pathname === '/api/unlock-points') {
+    const userId = resolveUser(body.initData, body.userId);
+    const u = getOrCreate(userId);
+    const ep = Number(body.episode);
+    const cost = CONFIG.pointsPerEpisode;
+    if (u.points >= cost) {
+      u.points -= cost;
+      u.unlockedUpTo = Math.max(u.unlockedUpTo, ep);
+      await sendGroupNotice(`💰 用户 ${userId} 用 ${cost} 积分解锁了第 ${ep} 集!`);
+      send({ ok: true, points: u.points, unlockedUpTo: u.unlockedUpTo });
+    } else {
+      send({ ok: false, error: '积分不足', points: u.points });
+    }
     return;
   }
   if (url.pathname === '/api/urge') {

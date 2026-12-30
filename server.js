@@ -10,6 +10,7 @@ const CONFIG = {
   botToken: process.env.BOT_TOKEN || '9075999308:AAEom3ylrMpMZ-ikUh1rBkM764TP4aNjrO0',
   botUsername: 'dramarefinery_Bot',
   platformName: process.env.PLATFORM_NAME || 'DramaRefinery',
+  groupChatId: process.env.GROUP_CHAT_ID || null, // 群 chat_id(通报用)
 
   totalEpisodes: 12,
   freeEpisodes: 1,        // 免费集数(第 1 集)
@@ -89,6 +90,14 @@ function json(res, obj) {
   res.end(JSON.stringify(obj));
 }
 
+async function sendGroupNotice(text) {
+  if (!CONFIG.groupChatId) return;
+  await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: CONFIG.groupChatId, text }),
+  }).catch(() => {});
+}
+
 // ===== API 处理 =====
 async function handleApi(req, res, url) {
   const body = await readBody(req);
@@ -144,6 +153,7 @@ async function handleApi(req, res, url) {
       inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + CONFIG.unlockPerInvite, CONFIG.totalEpisodes - 2);
       inviter.points += CONFIG.inviteReward;
       rewarded = true;
+      await sendGroupNotice(`🎉 用户 ${inviter.userId} 邀请好友解锁了 ${CONFIG.unlockPerInvite} 集,积分 +${CONFIG.inviteReward}!`);
       // 给邀请人发解锁通知(Bot 主动推送)
       await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
         method: 'POST',
@@ -156,6 +166,23 @@ async function handleApi(req, res, url) {
   }
 
   // 4.5 催更(按剧统计)
+  // 用积分解锁剧集
+  if (url.pathname === '/api/unlock-points' && req.method === 'POST') {
+    const userId = resolveUser(body.initData, body.userId);
+    const u = getOrCreate(userId);
+    const ep = Number(body.episode);
+    const cost = CONFIG.pointsPerEpisode;
+    if (u.points >= cost) {
+      u.points -= cost;
+      u.unlockedUpTo = Math.max(u.unlockedUpTo, ep);
+      await sendGroupNotice(`💰 用户 ${userId} 用 ${cost} 积分解锁了第 ${ep} 集!`);
+      json(res, { ok: true, points: u.points, unlockedUpTo: u.unlockedUpTo });
+    } else {
+      json(res, { ok: false, error: '积分不足', points: u.points });
+    }
+    return;
+  }
+
   if (url.pathname === '/api/urge' && req.method === 'POST') {
     const userId = resolveUser(body.initData, body.userId);
     const drama = body.drama || '默认剧';
