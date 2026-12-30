@@ -64,6 +64,7 @@ const HELP_TEXT =
 /slice - 手动发切片(测试)
 /report - 手动发战报(测试)
 /newnotify - 发新剧通知
+/getchatid - 查群 chat_id
 /progress - 查询我的邀请进度
 /top - 查看本周拉新榜
 /help - 帮助`;
@@ -139,6 +140,10 @@ async function cmdBuy(chatId) {
 }
 
 // ===== 手动触发(测试用) =====
+async function cmdGetChatId(chatId) {
+  await callApi('sendMessage', { chat_id: chatId, text: '本群 chat_id: ' + chatId + '\n\n把这个数字填到 GROUP_CHAT_ID 环境变量,即可启用群内通报(解锁/得奖播报)。' });
+}
+
 async function cmdNewNotify(chatId) {
   if (!groupChatId) {
     await callApi('sendMessage', { chat_id: chatId, text: '⚠️ 未记录群 chat_id,请先在群里发条消息' });
@@ -201,6 +206,7 @@ async function handleCommand(msg) {
     case '/slice': await cmdSlice(chatId); break;
     case '/report': await cmdReport(chatId); break;
     case '/newnotify': await cmdNewNotify(chatId); break;
+    case '/getchatid': await cmdGetChatId(chatId); break;
     case '/progress': await cmdProgress(chatId, userId); break;
     case '/top': await cmdTop(chatId); break;
     case '/help':
@@ -341,6 +347,7 @@ async function main() {
       { command: 'slice', description: '手动发切片' },
       { command: 'report', description: '手动发战报' },
       { command: 'newnotify', description: '发新剧通知' },
+      { command: 'getchatid', description: '查群 chat_id' },
       { command: 'progress', description: '查询邀请进度' },
       { command: 'top', description: '本周拉新榜' },
       { command: 'help', description: '帮助' },

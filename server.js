@@ -10,7 +10,7 @@ const CONFIG = {
   botToken: process.env.BOT_TOKEN || '9075999308:AAEom3ylrMpMZ-ikUh1rBkM764TP4aNjrO0',
   botUsername: 'dramarefinery_Bot',
   platformName: process.env.PLATFORM_NAME || 'DramaRefinery',
-  groupChatId: process.env.GROUP_CHAT_ID || null, // 群 chat_id(通报用)
+  groupChatId: process.env.GROUP_CHAT_ID || '-1005661693523', // 群 chat_id(通报用)
 
   totalEpisodes: 12,
   freeEpisodes: 1,        // 免费集数(第 1 集)
