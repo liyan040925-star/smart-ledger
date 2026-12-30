@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>积分攻略海报</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#1a1d26; display:flex; justify-content:center; align-items:center; min-height:100vh; padding:20px; font-family:-apple-system,"PingFang SC",sans-serif; }
+  .poster { width:420px; background:linear-gradient(160deg,#20242f,#151820); border-radius:20px; overflow:hidden; box-shadow:0 10px 40px rgba(0,0,0,.5); color:#e6e8ec; }
+  .hd { background:linear-gradient(135deg,#ff6b6b,#ff8e53); padding:28px 24px; text-align:center; }
+  .hd .tag { font-size:12px; letter-spacing:2px; opacity:.9; }
+  .hd h1 { font-size:26px; margin-top:6px; font-weight:800; }
+  .hd .sub { font-size:13px; margin-top:6px; opacity:.95; }
+  .body { padding:22px 24px; }
+  .row { display:flex; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid #2a2f3a; }
+  .row:last-child { border-bottom:none; }
+  .row .icon { width:38px; height:38px; border-radius:10px; background:#2a3548; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; }
+  .row .txt { flex:1; }
+  .row .txt .t { font-size:14px; font-weight:600; }
+  .row .txt .d { font-size:11px; color:#9aa0aa; margin-top:2px; }
+  .row .pts { font-size:16px; font-weight:800; color:#ffd166; white-space:nowrap; }
+  .note { margin-top:14px; padding:12px; background:#1f2a1f; border-radius:10px; text-align:center; font-size:13px; color:#7ee2a8; }
+  .ft { padding:18px 24px 22px; text-align:center; }
+  .ft .cta { display:inline-block; background:#ff6b6b; color:#fff; padding:12px 30px; border-radius:25px; font-size:15px; font-weight:700; }
+  .ft .hint { font-size:11px; color:#5c6470; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="hd">
+    <div class="tag">DRAMA REWARDS</div>
+    <h1>💰 看剧赚积分</h1>
+    <div class="sub">邀请好友 · 免费解锁更多剧集</div>
+  </div>
+  <div class="body">
+    <div class="row">
+      <div class="icon">👥</div>
+      <div class="txt"><div class="t">邀请好友看满 3 集</div><div class="d">每天最多 5 位计奖</div></div>
+      <div class="pts">+300</div>
+    </div>
+    <div class="row">
+      <div class="icon">📺</div>
+      <div class="txt"><div class="t">当天看完 1 集</div><div class="d">每天 1 次</div></div>
+      <div class="pts">+10</div>
+    </div>
+    <div class="row">
+      <div class="icon">🔥</div>
+      <div class="txt"><div class="t">连续 7 天看剧</div><div class="d">每 7 天 1 次</div></div>
+      <div class="pts">+30</div>
+    </div>
+    <div class="row">
+      <div class="icon">🔗</div>
+      <div class="txt"><div class="t">首次绑定 TG 和 App</div><div class="d">每人终身 1 次</div></div>
+      <div class="pts">+100</div>
+    </div>
+    <div class="row">
+      <div class="icon">🎁</div>
+      <div class="txt"><div class="t">好友通过你的邀请链接进来</div><div class="d">好友得 200,只能用于被分享的剧</div></div>
+      <div class="pts">+200</div>
+    </div>
+    <div class="note">⭐ 100 积分 = 解锁 1 集 · 积分只用于看剧</div>
+  </div>
+  <div class="ft">
+    <div class="cta">🔥 立即追剧</div>
+    <div class="hint">发送 /rules 查看攻略 · /progress 查进度</div>
+  </div>
+</div>
+</body>
+</html>

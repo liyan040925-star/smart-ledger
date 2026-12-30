@@ -1,0 +1,13 @@
+{
+  "name": "drama-tg-miniapp",
+  "version": "1.0.0",
+  "description": "海外短剧 Telegram 裂变方案(Bot + Mini App)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "bot": "node index.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

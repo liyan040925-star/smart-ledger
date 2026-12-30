@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>短剧 Mini App</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC",sans-serif; background:#0f1115; color:#e6e8ec; display:flex; justify-content:center; min-height:100vh; }
+  .app { width:390px; max-width:100vw; min-height:100vh; background:#171a21; padding:16px; }
+  .top { display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; }
+  .top .name { font-size:20px; font-weight:700; }
+  .top .pts { background:#1e232d; padding:8px 12px; border-radius:8px; font-size:13px; }
+  .top .pts b { color:#ffd166; font-size:16px; }
+  .banner { background:linear-gradient(135deg,#2a3548,#1c2028); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .banner .title { font-size:16px; font-weight:600; margin-bottom:4px; }
+  .banner .sub { font-size:12px; color:#9aa0aa; }
+  .stats { display:flex; gap:12px; margin:12px 0; font-size:12px; color:#7a828e; }
+  .stats span b { color:#e6e8ec; }
+  h3 { font-size:14px; color:#9aa0aa; margin:14px 0 8px; }
+  .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .ep { padding:14px 0; text-align:center; border-radius:8px; font-size:14px; font-weight:600; cursor:pointer; background:#1e232d; }
+  .ep.free { background:#2a3548; color:#ffd166; border:1px solid #3a4a63; }
+  .ep.unlocked { background:#1f3a2a; color:#7ee2a8; }
+  .ep.locked { background:#1a1e25; color:#5c6470; }
+  .ep.final { background:#2a1f1f; color:#e08a8a; }
+  .overlay { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; justify-content:center; align-items:center; z-index:50; padding:24px; }
+  .overlay.show { display:flex; }
+  .modal { background:#1c2028; border-radius:16px; padding:22px; width:100%; max-width:340px; }
+  .modal h2 { font-size:18px; margin-bottom:12px; }
+  .modal p { font-size:13px; color:#9aa0aa; line-height:1.7; margin-bottom:16px; }
+  .btn { display:block; width:100%; padding:13px; border:none; border-radius:10px; font-size:15px; font-weight:600; cursor:pointer; margin-bottom:10px; }
+  .btn-stars { background:#ffd166; color:#1a1a1a; }
+  .btn-invite { background:#ff6b6b; color:#fff; }
+  .btn-ghost { background:transparent; color:#9aa0aa; font-size:13px; padding:8px; }
+  .toast { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#7ee2a8; color:#0f1115; font-weight:700; padding:14px 22px; border-radius:10px; z-index:99; display:none; font-size:15px; }
+  .env { font-size:11px; color:#5c6470; margin-bottom:10px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="name" id="platformName">短剧</div>
+    <div class="pts">⭐ <b id="pts">0</b> 积分</div>
+  </div>
+
+  <div class="env" id="env">初始化中…</div>
+
+  <div class="banner">
+    <div class="title">🔥 全网最爽短剧,免费看</div>
+    <div class="sub">第 1 集免费 · 邀请好友看满 <span id="watchCount">3</span> 集解锁 <span id="unlockStep">3</span> 集</div>
+  </div>
+
+  <div class="stats">
+    <span>已解锁 <b id="unlocked">1</b>/<span id="totalEp">12</span></span>
+    <span>已邀请 <b id="invited">0</b> 人</span>
+    <span>已看 <b id="watched">0</b> 集</span>
+  </div>
+
+  <button class="btn btn-invite" style="margin-bottom:10px;" onclick="urge()">🔥 催更下一集</button>
+
+  <h3>选集</h3>
+  <div class="grid" id="grid"></div>
+</div>
+
+<!-- 卡点弹窗 -->
+<div class="overlay" id="ovPaywall">
+  <div class="modal">
+    <h2>🔒 想看第 <span id="pwEp">2</span> 集?</h2>
+    <p>邀请 <b>1</b> 位好友看满 <span id="pwCount">3</span> 集,立即解锁 <span id="pwStep">3</span> 集。<br>好友点进来前 3 集免费,你得 <b id="pwReward">300</b> 积分。</p>
+    <button class="btn btn-stars" onclick="payStars()">⭐ 付费解锁(Stars)</button>
+    <button class="btn btn-invite" onclick="share()">邀请好友解锁(免费)</button>
+    <button class="btn btn-ghost" onclick="closeModal()">取消</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const tg = (window.Telegram && window.Telegram.WebApp) || null;
+  const inTelegram = !!(tg && tg.initData);
+  if (tg) { try { tg.ready(); tg.expand(); } catch(e){} }
+
+  const initData = tg ? tg.initData : '';
+  const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
+                     new URLSearchParams(location.search).get('tgWebAppStartParam') || '';
+
+  let state = null;
+  let myUserId = null;
+  let currentPaywallEp = 2;
+
+  async function api(path, body = {}) {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ initData, ...body }),
+    });
+    return r.json();
+  }
+
+  function showToast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none',2200); }
+
+  async function urge() {
+    const r = await api('/api/urge', { drama: state.config.platformName });
+    showToast('🔥 已催更,该剧当前催更 ' + r.urgeCount + ' 次');
+  }
+  function closeModal() { document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('show')); }
+
+  function epState(i) {
+    const final = state.totalEpisodes - 1; // 最后 1 集保留(简化)
+    if (i <= state.freeEpisodes) return 'free';
+    if (i > state.unlockedUpTo && i < state.totalEpisodes) return 'locked';
+    return 'unlocked';
+  }
+
+  function render() {
+    document.getElementById('platformName').textContent = state.config.platformName;
+    document.getElementById('pts').textContent = state.points;
+    document.getElementById('watchCount').textContent = state.inviteWatchCount;
+    document.getElementById('unlockStep').textContent = state.unlockPerInvite;
+    document.getElementById('unlocked').textContent = state.unlockedUpTo;
+    document.getElementById('totalEp').textContent = state.totalEpisodes;
+    document.getElementById('invited').textContent = state.invitedCount;
+    document.getElementById('watched').textContent = state.watched.length;
+
+    const grid = document.getElementById('grid');
+    grid.innerHTML = '';
+    for (let i=1; i<=state.totalEpisodes; i++) {
+      const d = document.createElement('div');
+      const st = epState(i);
+      d.className = 'ep ' + st;
+      d.textContent = st === 'locked' ? '🔒 ' + i : i;
+      d.onclick = () => clickEp(i);
+      grid.appendChild(d);
+    }
+  }
+
+  async function clickEp(i) {
+    const st = epState(i);
+    if (st === 'locked') {
+      currentPaywallEp = i;
+      document.getElementById('pwEp').textContent = i;
+      document.getElementById('pwCount').textContent = state.inviteWatchCount;
+      document.getElementById('pwStep').textContent = state.unlockPerInvite;
+      document.getElementById('pwReward').textContent = '300';
+      document.getElementById('ovPaywall').classList.add('show');
+      return;
+    }
+    // 免费/已解锁:播放 + 记录观看
+    const r = await api('/api/watch', { episode: i });
+    state.points = r.points;
+    state.unlockedUpTo = r.unlockedUpTo;
+    state.watched = r.watched;
+    render();
+    showToast('▶ 播放第 ' + i + ' 集(已记录观看)');
+    if (r.rewarded) showToast('🎉 你帮邀请人解锁了剧集!');
+  }
+
+  // ===== 分享卡片(邀请好友) =====
+  function share() {
+    closeModal();
+    const short = String(myUserId); // startapp 短码 = 我的 userId(生产可加密)
+    const link = `https://t.me/${state.config.platformName === 'DramaRefinery' ? 'dramarefinery_Bot' : 'dramarefinery_Bot'}?startapp=${short}`;
+    if (inTelegram && tg.shareMessage && tg.savePreparedInlineMessage) {
+      tg.savePreparedInlineMessage('invite_' + Date.now(), {
+        type: 'article',
+        id: 'inv',
+        title: `我卡在第 ${currentPaywallEp} 集了,帮我看 ${state.inviteWatchCount} 集,我就能接着看`,
+        description: `这 ${state.inviteWatchCount} 集你免费,点开就能看`,
+        input_message_content: { message_text: '🎬 帮我看 3 集短剧,解锁后续剧情!' },
+        reply_markup: { inline_keyboard: [[{ text: '🎬 从第 1 集开始', url: link }]] },
+      }, (res) => {
+        if (res && res.id) tg.shareMessage(res.id, (shared) => { if (shared) showToast('✅ 已发出邀请卡片'); });
+      });
+    } else {
+      showToast('模拟分享链接:\n' + link);
+      console.log('分享链接:', link);
+    }
+  }
+
+  // ===== Stars 付费解锁 =====
+  async function payStars() {
+    closeModal();
+    const r = await api('/api/invoice', {});
+    if (r.ok && r.invoiceUrl) {
+      if (inTelegram && tg.openInvoice) {
+        tg.openInvoice(r.invoiceUrl, (status) => {
+          if (status === 'paid') {
+            state.unlockedUpTo = Math.max(state.unlockedUpTo, currentPaywallEp);
+            render();
+            showToast('✅ 支付成功,已解锁!');
+          }
+        });
+      } else {
+        showToast('⚠️ 需在 TG 内支付,链接:\n' + r.invoiceUrl);
+        console.log('invoice:', r.invoiceUrl);
+      }
+    } else {
+      showToast('⚠️ 生成支付链接失败:' + (r.error || ''));
+    }
+  }
+
+  // ===== 初始化 =====
+  async function init() {
+    document.getElementById('env').textContent = inTelegram
+      ? '✅ TG 环境 · userId 识别中…'
+      : '⚠️ 浏览器模式(模拟数据)';
+
+    // 1. 有 start_param → 记录邀请归因
+    const inviterId = parseInt(startParam);
+    if (inviterId && inviterId !== 0) {
+      await api('/api/invite', { inviterId });
+    }
+
+    // 2. 初始化状态
+    state = await api('/api/init', {});
+    myUserId = state.userId;
+    document.getElementById('env').textContent = inTelegram
+      ? '✅ TG 环境 · userId=' + myUserId
+      : '⚠️ 浏览器模式(mock 用户 ' + myUserId + ')';
+    render();
+  }
+
+  init();
+</script>
+</body>
+</html>
