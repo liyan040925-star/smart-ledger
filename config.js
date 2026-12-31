@@ -8,9 +8,12 @@ module.exports = {
 
   platform: {
     name: 'DramaRefinery',
-    siteUrl: 'https://dramarefinery.com/',
-    miniAppUrl: 'https://dramarefinery.com/',
+    siteUrl: 'https://smart-ledger-ruddy.vercel.app/',
+    miniAppUrl: 'https://smart-ledger-ruddy.vercel.app/',
   },
+
+  // 关键词触发(群聊里说到这些,自动发入口)
+  triggerKeywords: ['追剧', '看剧', '免费看', '想看', '短剧', '下一集'],
 
   // ===== 营销话术({platform} 替换平台名,{name} 替换新成员名) =====
   copy: {

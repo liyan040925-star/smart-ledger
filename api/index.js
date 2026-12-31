@@ -14,10 +14,14 @@ const CONFIG = {
   newUserBonus: 200,
   pointsPerEpisode: 100,
   starsPerEpisode: 100,
+  miniAppUrl: 'https://smart-ledger-ruddy.vercel.app/', // Mini App 入口(解锁通知按钮)
 };
 
 const users = new Map();
+const userNames = new Map(); // userId -> username
 const urgeCount = {};
+
+function getUName(userId) { return userNames.get(userId) || ('用户' + userId); }
 
 function getOrCreate(userId) {
   if (!users.has(userId)) {
@@ -82,7 +86,7 @@ module.exports = async (req, res) => {
       const inviter = getOrCreate(inviterId);
       if (!inviter.invited.includes(inviteeId)) inviter.invited.push(inviteeId);
       u.points += CONFIG.newUserBonus;
-      await sendGroupNotice(`🎉 新用户 ${inviteeId} 通过邀请加入,得 ${CONFIG.newUserBonus} 积分!`);
+      await sendGroupNotice(`🎉 ${getUName(inviteeId)} 通过邀请加入,得 ${CONFIG.newUserBonus} 积分!`);
     }
     send({ ok: true, invitedBy: u.invitedBy });
     return;
@@ -99,12 +103,12 @@ module.exports = async (req, res) => {
       inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + CONFIG.unlockPerInvite, CONFIG.totalEpisodes - 2);
       inviter.points += CONFIG.inviteReward;
       rewarded = true;
-      await sendGroupNotice(`🎉 用户 ${inviter.userId} 邀请好友解锁了 ${CONFIG.unlockPerInvite} 集,积分 +${CONFIG.inviteReward}!`);
+      await sendGroupNotice(`🎉 ${getUName(inviter.userId)} 邀请好友解锁了新剧集,积分 +${CONFIG.inviteReward}!`);
       // 给邀请人发解锁通知(Bot 主动推送)
       await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: u.invitedBy, text: `🎉 你的好友看满 ${CONFIG.inviteWatchCount} 集!已解锁 ${CONFIG.unlockPerInvite} 集,积分 +${CONFIG.inviteReward}` }),
+        body: JSON.stringify({ chat_id: u.invitedBy, text: `🎉 你的好友看满 ${CONFIG.inviteWatchCount} 集!已解锁新剧集,积分 +${CONFIG.inviteReward}`, reply_markup: { inline_keyboard: [[{ text: '🔥 继续追剧', web_app: { url: CONFIG.miniAppUrl } }]] } }),
       }).catch((e) => console.error('解锁通知失败', e.message));
     }
     send({ ok: true, watched: [...u.watched], rewarded, unlockedUpTo: u.unlockedUpTo, points: u.points });
@@ -118,7 +122,7 @@ module.exports = async (req, res) => {
     if (u.points >= cost) {
       u.points -= cost;
       u.unlockedUpTo = Math.max(u.unlockedUpTo, ep);
-      await sendGroupNotice(`💰 用户 ${userId} 用 ${cost} 积分解锁了第 ${ep} 集!`);
+      await sendGroupNotice(`💰 ${getUName(userId)} 用 ${cost} 积分解锁了一集!`);
       send({ ok: true, points: u.points, unlockedUpTo: u.unlockedUpTo });
     } else {
       send({ ok: false, error: '积分不足', points: u.points });

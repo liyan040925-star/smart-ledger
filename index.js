@@ -268,6 +268,19 @@ async function handleUpdate(upd) {
     return;
   }
 
+  // 2.5 关键词触发(群聊里说到追剧等,自动发入口)
+  if (isGroup && msg.text) {
+    const kw = config.triggerKeywords.find((k) => (msg.text || '').includes(k));
+    if (kw && !msg.text.startsWith('/')) {
+      await callApi('sendMessage', {
+        chat_id: chatId,
+        text: '🔥 想看剧?点这里直接追 👇',
+        reply_markup: { inline_keyboard: [[{ text: '🔥 立即追剧', url: config.botDeepLink }]] },
+      });
+      return;
+    }
+  }
+
   // 3. 反广告(仅群聊)
   if (isGroup && msg.text) {
     const ad = detectAd(msg.text);

@@ -19,12 +19,16 @@ const CONFIG = {
   inviteReward: 300,      // 邀请人奖励积分(好友看满 3 集)
   newUserBonus: 200,      // 被邀请人奖励积分
   pointsPerEpisode: 100,  // 100 积分 = 1 集
-  starsPerEpisode: 100,   // Stars 付费解锁 1 集的价格
+  starsPerEpisode: 100,
+  miniAppUrl: 'https://smart-ledger-ruddy.vercel.app/', // Mini App 入口(解锁通知按钮)   // Stars 付费解锁 1 集的价格
 };
 
 // ===== 内存数据(测试用,生产换数据库) =====
 const users = new Map(); // userId -> { points, invited[], invitedBy, watched[], unlockedUpTo }
+const userNames = new Map(); // userId -> username
 const urgeCount = {};  // 催更计数(按剧): dramaName -> count
+
+function getUName(userId) { return userNames.get(userId) || ('用户' + userId); }
 
 function getOrCreate(userId) {
   if (!users.has(userId)) {
@@ -67,7 +71,7 @@ function verifyInitData(initData, botToken) {
 function resolveUser(initData, testUserId) {
   if (initData) {
     const v = verifyInitData(initData, CONFIG.botToken);
-    if (v.ok) return v.user.id;
+    if (v.ok) { const name = v.user.username || v.user.first_name || v.user.last_name || ''; if (name) userNames.set(v.user.id, name); return v.user.id; }
   }
   // 本地测试:无 initData 时,可用 testUserId 指定用户(否则固定 mock)
   if (testUserId) return Number(testUserId);
@@ -132,7 +136,7 @@ async function handleApi(req, res, url) {
       if (!inviter.invited.includes(inviteeId)) inviter.invited.push(inviteeId);
       // 被邀请人得 200 积分(新用户福利)
       u.points += CONFIG.newUserBonus;
-      await sendGroupNotice(`🎉 新用户 ${inviteeId} 通过邀请加入,得 ${CONFIG.newUserBonus} 积分!`);
+      await sendGroupNotice(`🎉 ${getUName(inviteeId)} 通过邀请加入,得 ${CONFIG.newUserBonus} 积分!`);
       console.log(`[invite] ${inviterId} 邀请了 ${inviteeId}`);
     }
     json(res, { ok: true, invitedBy: u.invitedBy });
@@ -154,12 +158,12 @@ async function handleApi(req, res, url) {
       inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + CONFIG.unlockPerInvite, CONFIG.totalEpisodes - 2);
       inviter.points += CONFIG.inviteReward;
       rewarded = true;
-      await sendGroupNotice(`🎉 用户 ${inviter.userId} 邀请好友解锁了 ${CONFIG.unlockPerInvite} 集,积分 +${CONFIG.inviteReward}!`);
+      await sendGroupNotice(`🎉 ${getUName(inviter.userId)} 邀请好友解锁了新剧集,积分 +${CONFIG.inviteReward}!`);
       // 给邀请人发解锁通知(Bot 主动推送)
       await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: u.invitedBy, text: `🎉 你的好友看满 ${CONFIG.inviteWatchCount} 集!已解锁 ${CONFIG.unlockPerInvite} 集,积分 +${CONFIG.inviteReward}` }),
+        body: JSON.stringify({ chat_id: u.invitedBy, text: `🎉 你的好友看满 ${CONFIG.inviteWatchCount} 集!已解锁新剧集,积分 +${CONFIG.inviteReward}`, reply_markup: { inline_keyboard: [[{ text: '🔥 继续追剧', web_app: { url: CONFIG.miniAppUrl } }]] } }),
       }).catch((e) => console.error('解锁通知失败', e.message));
     }
     json(res, { ok: true, watched: [...u.watched], rewarded, unlockedUpTo: u.unlockedUpTo, points: u.points });
@@ -176,7 +180,7 @@ async function handleApi(req, res, url) {
     if (u.points >= cost) {
       u.points -= cost;
       u.unlockedUpTo = Math.max(u.unlockedUpTo, ep);
-      await sendGroupNotice(`💰 用户 ${userId} 用 ${cost} 积分解锁了第 ${ep} 集!`);
+      await sendGroupNotice(`💰 ${getUName(userId)} 用 ${cost} 积分解锁了一集!`);
       json(res, { ok: true, points: u.points, unlockedUpTo: u.unlockedUpTo });
     } else {
       json(res, { ok: false, error: '积分不足', points: u.points });
