@@ -31,7 +31,7 @@ module.exports = {
   slice: {
     time: '20:00',   // 每天发送时间(24小时制 HH:MM)
     videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',    // 模拟切片视频(上线换短剧切片)
-    caption: '🔥 今日精彩片段,停在悬念处!\n\n🎬 想知道后面发生了什么?点下方按钮看完整第 1 集 👇',
+    caption: '🔥 精彩片段抢先看!\n\n🎬 后续剧情更精彩,点下方按钮看完整第 1 集 👇',
     buttonText: '🎬 直达第 1 集',
   },
 
