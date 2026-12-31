@@ -71,7 +71,7 @@ function verifyInitData(initData, botToken) {
 function resolveUser(initData, testUserId) {
   if (initData) {
     const v = verifyInitData(initData, CONFIG.botToken);
-    if (v.ok) { const name = v.user.username || v.user.first_name || v.user.last_name || ''; if (name) userNames.set(v.user.id, name); return v.user.id; }
+    if (v.ok) { const name = [v.user.first_name, v.user.last_name].filter(Boolean).join(' ') || v.user.username || ''; if (name) userNames.set(v.user.id, name); return v.user.id; }
   }
   // 本地测试:无 initData 时,可用 testUserId 指定用户(否则固定 mock)
   if (testUserId) return Number(testUserId);
