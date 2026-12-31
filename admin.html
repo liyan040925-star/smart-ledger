@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>短剧裂变 · 配置后台</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,"PingFang SC",sans-serif; background:#0f1115; color:#e6e8ec; padding:24px; }
+  .wrap { max-width:720px; margin:0 auto; }
+  h1 { font-size:22px; margin-bottom:4px; }
+  .sub { font-size:13px; color:#7a828e; margin-bottom:20px; }
+  .card { background:#1a1e26; border-radius:12px; padding:18px; margin-bottom:16px; }
+  .card h2 { font-size:15px; margin-bottom:12px; color:#ffd166; }
+  .row { margin-bottom:10px; }
+  label { display:block; font-size:12px; color:#9aa0aa; margin-bottom:4px; }
+  input { width:100%; padding:9px 10px; background:#11151c; border:1px solid #2a313d; border-radius:7px; color:#e6e8ec; font-size:14px; }
+  input:focus { outline:none; border-color:#ffd166; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .actions { display:flex; gap:10px; margin-top:16px; }
+  .btn { flex:1; padding:12px; border:none; border-radius:9px; font-size:15px; font-weight:600; cursor:pointer; }
+  .btn-save { background:#ffd166; color:#1a1a1a; }
+  .btn-link { background:#2ea6ff; color:#fff; }
+  .link-box { margin-top:14px; padding:12px; background:#11151c; border-radius:8px; font-size:12px; word-break:break-all; color:#7ee2a8; display:none; }
+  .toast { position:fixed; top:20px; right:20px; background:#7ee2a8; color:#0f1115; font-weight:600; padding:12px 18px; border-radius:8px; display:none; z-index:99; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex;justify-content:space-between;align-items:center;"><h1>🎬 短剧裂变 · 配置后台</h1><div style="display:flex;gap:8px;"><select id="platSel" onchange="switchPlat()" style="padding:8px 10px;background:#11151c;border:1px solid #2a313d;border-radius:7px;color:#e6e8ec;font-size:13px;"></select><button onclick="newPlat()" style="padding:8px 12px;background:#2ea6ff;border:none;border-radius:7px;color:#fff;font-size:13px;cursor:pointer;">➕ 新建平台</button></div></div>
+  <div class="sub">一套代码,适配多个短剧平台。改配置即可生成自己的裂变系统。</div>
+
+  <div class="card">
+    <h2>平台标识</h2>
+    <div class="grid2">
+      <div class="row"><label>平台 ID(英文唯一)</label><input id="platformId" placeholder="default"></div>
+      <div class="row"><label>平台名称</label><input id="platformName" placeholder="DramaRefinery"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Bot 配置</h2>
+    <div class="row"><label>Bot Token(每个平台在 @BotFather 创建自己的)</label><input id="botToken"></div>
+    <div class="grid2">
+      <div class="row"><label>Bot 用户名</label><input id="botUsername" placeholder="@xxx_bot"></div>
+      <div class="row"><label>群 chat_id</label><input id="groupChatId" placeholder="-100xxx"></div>
+    </div>
+    <div class="grid2">
+      <div class="row"><label>群 username(公开群)</label><input id="groupUsername"></div>
+      <div class="row"><label>Mini App 地址</label><input id="miniAppUrl"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>称呼(不同平台叫法不同)</h2>
+    <div class="grid2">
+      <div class="row"><label>货币称呼</label><input id="currencyName" placeholder="积分 / 金币 / 钻石"></div>
+      <div class="row"><label>剧集单位</label><input id="episodeName" placeholder="集 / 话 / 章"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>奖励与解锁规则</h2>
+    <div class="grid2">
+      <div class="row"><label>邀请好友看满几集计奖</label><input id="inviteWatchCount" type="number"></div>
+      <div class="row"><label>邀请人奖励(货币)</label><input id="inviteReward" type="number"></div>
+      <div class="row"><label>新用户奖励(货币)</label><input id="newUserBonus" type="number"></div>
+      <div class="row"><label>每集解锁花费(货币)</label><input id="pointsPerEpisode" type="number"></div>
+      <div class="row"><label>每次邀请解锁集数</label><input id="unlockPerInvite" type="number"></div>
+      <div class="row"><label>免费集数</label><input id="freeEpisodes" type="number"></div>
+      <div class="row"><label>总集数</label><input id="totalEpisodes" type="number"></div>
+      <div class="row"><label>Stars 解锁价格</label><input id="starsPerEpisode" type="number"></div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn btn-save" onclick="save()">💾 保存配置</button>
+    <button class="btn btn-link" onclick="genLink()">🔗 生成集成链接</button>
+  </div>
+  <div class="link-box" id="linkBox"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+  const fields = ['platformId','platformName','botToken','botUsername','groupChatId','groupUsername','miniAppUrl','currencyName','episodeName','inviteWatchCount','inviteReward','newUserBonus','pointsPerEpisode','unlockPerInvite','freeEpisodes','totalEpisodes','starsPerEpisode'];
+
+  async function loadList() {
+    const r = await fetch('/api/admin/configs').then(x=>x.json());
+    // 加载第一个平台(或 default)
+    const pid = 'default';
+    const cfg = r[pid] || r[Object.keys(r)[0]] || {};
+    fill(cfg);
+  }
+
+  function fill(cfg) {
+    document.getElementById('platformId').value = cfg.platformId || 'default';
+    document.getElementById('platformName').value = cfg.platformName || '';
+    document.getElementById('botToken').value = cfg.botToken || '';
+    document.getElementById('botUsername').value = cfg.botUsername || '';
+    document.getElementById('groupChatId').value = cfg.groupChatId || '';
+    document.getElementById('groupUsername').value = cfg.groupUsername || '';
+    document.getElementById('miniAppUrl').value = cfg.miniAppUrl || '';
+    document.getElementById('currencyName').value = cfg.currency?.name || '积分';
+    document.getElementById('episodeName').value = cfg.episode?.name || '集';
+    document.getElementById('inviteWatchCount').value = cfg.inviteWatchCount || 3;
+    document.getElementById('inviteReward').value = cfg.inviteReward || 300;
+    document.getElementById('newUserBonus').value = cfg.newUserBonus || 200;
+    document.getElementById('pointsPerEpisode').value = cfg.pointsPerEpisode || 100;
+    document.getElementById('unlockPerInvite').value = cfg.unlockPerInvite || 3;
+    document.getElementById('freeEpisodes').value = cfg.freeEpisodes || 1;
+    document.getElementById('totalEpisodes').value = cfg.totalEpisodes || 12;
+    document.getElementById('starsPerEpisode').value = cfg.starsPerEpisode || 100;
+  }
+
+  function collect() {
+    const g = (id) => document.getElementById(id).value;
+    return {
+      platformId: g('platformId') || 'default',
+      platformName: g('platformName'),
+      botToken: g('botToken'),
+      botUsername: g('botUsername'),
+      groupChatId: g('groupChatId'),
+      groupUsername: g('groupUsername'),
+      miniAppUrl: g('miniAppUrl'),
+      currency: { name: g('currencyName') },
+      episode: { name: g('episodeName') },
+      inviteWatchCount: +g('inviteWatchCount'),
+      inviteReward: +g('inviteReward'),
+      newUserBonus: +g('newUserBonus'),
+      pointsPerEpisode: +g('pointsPerEpisode'),
+      unlockPerInvite: +g('unlockPerInvite'),
+      freeEpisodes: +g('freeEpisodes'),
+      totalEpisodes: +g('totalEpisodes'),
+      starsPerEpisode: +g('starsPerEpisode'),
+    };
+  }
+
+  function showToast(m) { const t=document.getElementById('toast'); t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',2000); }
+
+  async function save() {
+    const cfg = collect();
+    const r = await fetch('/api/admin/save', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ platformId: cfg.platformId, config: cfg }) }).then(x=>x.json());
+    if (r.ok) showToast('✅ 已保存配置:' + cfg.platformId);
+    else showToast('❌ 保存失败');
+  }
+
+  function genLink() {
+    const pid = document.getElementById('platformId').value || 'default';
+    const link = location.origin + '/app?platformId=' + pid;
+    const box = document.getElementById('linkBox');
+    box.style.display = 'block';
+    box.innerHTML = '集成链接(短剧平台用):<br>' + link + '<br><br>API 文档: <a href="/docs" style="color:#7ee2a8;">/docs</a>';
+  }
+
+  loadList();
+</script>
+</body>
+</html>

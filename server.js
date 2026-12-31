@@ -1,254 +1,183 @@
-// ===== Mini App 后端服务器(零依赖,Node 内置 http) =====
-// 提供:Mini App 页面 + API(initData 校验 / 邀请归因 / 观看进度 / 积分 / 解锁 / Stars 支付)
+// ===== 短剧裂变统一服务(多平台可配置) =====
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const store = require('./config-store');
 
-// ===== 平台配置(适配不同短剧平台:改这里即可) =====
-const CONFIG = {
-  botToken: process.env.BOT_TOKEN || '9075999308:AAEom3ylrMpMZ-ikUh1rBkM764TP4aNjrO0',
-  botUsername: 'dramarefinery_Bot',
-  platformName: process.env.PLATFORM_NAME || 'DramaRefinery',
-  groupChatId: process.env.GROUP_CHAT_ID || '-1005661693523', // 群 chat_id(通报用)
-
-  totalEpisodes: 12,
-  freeEpisodes: 1,        // 免费集数(第 1 集)
-  unlockPerInvite: 3,     // 每次有效邀请解锁集数
-  inviteWatchCount: 3,    // 好友需看满几集才算有效邀请
-  inviteReward: 300,      // 邀请人奖励积分(好友看满 3 集)
-  newUserBonus: 200,      // 被邀请人奖励积分
-  pointsPerEpisode: 100,  // 100 积分 = 1 集
-  starsPerEpisode: 100,
-  miniAppUrl: 'https://smart-ledger-ruddy.vercel.app/', // Mini App 入口(解锁通知按钮)   // Stars 付费解锁 1 集的价格
-};
-
-// ===== 内存数据(测试用,生产换数据库) =====
-const users = new Map(); // userId -> { points, invited[], invitedBy, watched[], unlockedUpTo }
-const userNames = new Map(); // userId -> username
-const urgeCount = {};  // 催更计数(按剧): dramaName -> count
-
-function getUName(userId) { return userNames.get(userId) || ('用户' + userId); }
-
-function getOrCreate(userId) {
-  if (!users.has(userId)) {
-    users.set(userId, {
-      userId,
-      points: 0,
-      invited: [],      // 我邀请的人
-      invitedBy: null,  // 邀请我的人
-      watched: new Set(), // 我看过的集
-      unlockedUpTo: CONFIG.freeEpisodes, // 已解锁到第几集
-      paidEpisodes: new Set(), // 付费解锁的集
-      rewardedInviter: false,   // 是否已给邀请人发过奖励
-    });
-  }
-  return users.get(userId);
+// 数据(按 platformId 隔离)
+const data = new Map(); // platformId -> { users: Map, userNames: Map, urgeCount: {} }
+function getData(pid) {
+  if (!data.has(pid)) data.set(pid, { users: new Map(), userNames: new Map(), urgeCount: {} });
+  return data.get(pid);
 }
 
-// ===== initData 校验(Telegram 标准 HMAC) =====
+// ===== 工具 =====
+function getOrCreate(d, userId, freeEpisodes) {
+  if (!d.users.has(userId)) {
+    d.users.set(userId, { userId, points: 0, invited: [], invitedBy: null, watched: new Set(), unlockedUpTo: freeEpisodes, rewardedInviter: false });
+  }
+  return d.users.get(userId);
+}
+function getUName(d, userId) { return d.userNames.get(userId) || ('用户' + userId); }
+function renderText(tpl, config) {
+  return tpl.replace(/\{currency\}/g, config.currency.name).replace(/\{episode\}/g, config.episode.name).replace(/\{platform\}/g, config.platformName);
+}
 function verifyInitData(initData, botToken) {
   try {
     const params = new URLSearchParams(initData);
     const hash = params.get('hash');
-    if (!hash) return { ok: false, error: 'no hash' };
+    if (!hash) return { ok: false };
     params.delete('hash');
-    const dataCheckString = Array.from(params.entries())
-      .map(([k, v]) => `${k}=${v}`)
-      .sort((a, b) => a.localeCompare(b))
-      .join('\n');
+    const dcs = Array.from(params.entries()).map(([k, v]) => `${k}=${v}`).sort((a, b) => a.localeCompare(b)).join('\n');
     const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
-    const calcHash = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
-    if (calcHash !== hash) return { ok: false, error: 'invalid hash' };
-    const user = JSON.parse(params.get('user') || '{}');
-    return { ok: true, user };
-  } catch (e) {
-    return { ok: false, error: e.message };
-  }
+    const calc = crypto.createHmac('sha256', secretKey).update(dcs).digest('hex');
+    if (calc !== hash) return { ok: false };
+    return { ok: true, user: JSON.parse(params.get('user') || '{}') };
+  } catch (e) { return { ok: false }; }
 }
-
-// ===== 解析 initData 拿 userId(本地无 initData 时用 mock) =====
-function resolveUser(initData, testUserId) {
+function resolveUser(d, initData, config, testUserId) {
   if (initData) {
-    const v = verifyInitData(initData, CONFIG.botToken);
-    if (v.ok) { const name = [v.user.first_name, v.user.last_name].filter(Boolean).join(' ') || v.user.username || ''; if (name) userNames.set(v.user.id, name); return v.user.id; }
+    const v = verifyInitData(initData, config.botToken);
+    if (v.ok) {
+      const name = [v.user.first_name, v.user.last_name].filter(Boolean).join(' ') || v.user.username || '';
+      if (name) d.userNames.set(v.user.id, name);
+      return v.user.id;
+    }
   }
-  // 本地测试:无 initData 时,可用 testUserId 指定用户(否则固定 mock)
   if (testUserId) return Number(testUserId);
   return 888888;
 }
-
-// ===== 读请求 body =====
+async function sendGroupNotice(config, text) {
+  if (!config.groupChatId) return;
+  await fetch(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: config.groupChatId, text }),
+  }).catch(() => {});
+}
 function readBody(req) {
   return new Promise((resolve) => {
     let data = '';
     req.on('data', (c) => (data += c));
-    req.on('end', () => {
-      try { resolve(JSON.parse(data || '{}')); } catch { resolve({}); }
-    });
+    req.on('end', () => { try { resolve(JSON.parse(data || '{}')); } catch { resolve({}); } });
   });
 }
+function json(res, obj) { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); }
 
-function json(res, obj) {
-  res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify(obj));
-}
-
-async function sendGroupNotice(text) {
-  if (!CONFIG.groupChatId) return;
-  await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: CONFIG.groupChatId, text }),
-  }).catch(() => {});
-}
-
-// ===== API 处理 =====
+// ===== 裂变 API(按 platformId) =====
 async function handleApi(req, res, url) {
   const body = await readBody(req);
+  const pid = url.searchParams.get('platformId') || body.platformId || 'default';
+  const config = store.getConfig(pid);
+  if (!config) return json(res, { ok: false, error: 'platform not found: ' + pid });
+  const d = getData(pid);
 
-  // 1. 初始化:校验身份 + 返回状态
-  if (url.pathname === '/api/init' && req.method === 'POST') {
-    const userId = resolveUser(body.initData, body.userId);
-    const u = getOrCreate(userId);
-    json(res, {
-      userId,
-      points: u.points,
-      unlockedUpTo: u.unlockedUpTo,
-      totalEpisodes: CONFIG.totalEpisodes,
-      freeEpisodes: CONFIG.freeEpisodes,
-      inviteWatchCount: CONFIG.inviteWatchCount,
-      unlockPerInvite: CONFIG.unlockPerInvite,
-      invitedCount: u.invited.length,
-      watched: [...u.watched],
-      config: { platformName: CONFIG.platformName, pointsPerEpisode: CONFIG.pointsPerEpisode, starsPerEpisode: CONFIG.starsPerEpisode },
-    });
+  if (url.pathname === '/api/init') {
+    const userId = resolveUser(d, body.initData, config, body.userId);
+    const u = getOrCreate(d, userId, config.freeEpisodes);
+    json(res, { userId, points: u.points, unlockedUpTo: u.unlockedUpTo, totalEpisodes: config.totalEpisodes, freeEpisodes: config.freeEpisodes, inviteWatchCount: config.inviteWatchCount, unlockPerInvite: config.unlockPerInvite, invitedCount: u.invited.length, watched: [...u.watched], config: { platformId: pid, platformName: config.platformName, currencyName: config.currency.name, episodeName: config.episode.name, pointsPerEpisode: config.pointsPerEpisode, starsPerEpisode: config.starsPerEpisode, inviteReward: config.inviteReward } });
     return;
   }
-
-  // 2. 记录邀请关系(好友通过 startapp 短码进来)
-  if (url.pathname === '/api/invite' && req.method === 'POST') {
-    const inviteeId = resolveUser(body.initData, body.userId);
-    const inviterId = body.inviterId; // 从 start_param 解析
-    const u = getOrCreate(inviteeId);
+  if (url.pathname === '/api/invite') {
+    const inviteeId = resolveUser(d, body.initData, config, body.userId);
+    const inviterId = body.inviterId;
+    const u = getOrCreate(d, inviteeId, config.freeEpisodes);
     if (inviterId && inviterId !== inviteeId && !u.invitedBy) {
       u.invitedBy = inviterId;
-      const inviter = getOrCreate(inviterId);
+      const inviter = getOrCreate(d, inviterId, config.freeEpisodes);
       if (!inviter.invited.includes(inviteeId)) inviter.invited.push(inviteeId);
-      // 被邀请人得 200 积分(新用户福利)
-      u.points += CONFIG.newUserBonus;
-      await sendGroupNotice(`🎉 ${getUName(inviteeId)} 通过邀请加入,得 ${CONFIG.newUserBonus} 积分!`);
-      console.log(`[invite] ${inviterId} 邀请了 ${inviteeId}`);
+      u.points += config.newUserBonus;
+      await sendGroupNotice(config, renderText(`🎉 ${getUName(d, inviteeId)} 通过邀请加入,得 ${config.newUserBonus} {currency}!`, config));
     }
     json(res, { ok: true, invitedBy: u.invitedBy });
     return;
   }
-
-  // 3. 记录观看进度
-  if (url.pathname === '/api/watch' && req.method === 'POST') {
-    const userId = resolveUser(body.initData, body.userId);
-    const u = getOrCreate(userId);
+  if (url.pathname === '/api/watch') {
+    const userId = resolveUser(d, body.initData, config, body.userId);
+    const u = getOrCreate(d, userId, config.freeEpisodes);
     const ep = Number(body.episode);
     if (ep) u.watched.add(ep);
-
-    // 我看满 3 集 → 解锁我的邀请人
     let rewarded = false;
-    if (u.watched.size >= CONFIG.inviteWatchCount && u.invitedBy && !u.rewardedInviter) {
+    if (u.watched.size >= config.inviteWatchCount && u.invitedBy && !u.rewardedInviter) {
       u.rewardedInviter = true;
-      const inviter = getOrCreate(u.invitedBy);
-      inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + CONFIG.unlockPerInvite, CONFIG.totalEpisodes - 2);
-      inviter.points += CONFIG.inviteReward;
+      const inviter = getOrCreate(d, u.invitedBy, config.freeEpisodes);
+      inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + config.unlockPerInvite, config.totalEpisodes - 2);
+      inviter.points += config.inviteReward;
       rewarded = true;
-      await sendGroupNotice(`🎉 ${getUName(inviter.userId)} 邀请好友解锁了新剧集,积分 +${CONFIG.inviteReward}!`);
-      // 给邀请人发解锁通知(Bot 主动推送)
-      await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: u.invitedBy, text: `🎉 你的好友看满 ${CONFIG.inviteWatchCount} 集!已解锁新剧集,积分 +${CONFIG.inviteReward}`, reply_markup: { inline_keyboard: [[{ text: '🔥 继续追剧', web_app: { url: CONFIG.miniAppUrl } }]] } }),
-      }).catch((e) => console.error('解锁通知失败', e.message));
+      await sendGroupNotice(config, renderText(`🎉 ${getUName(d, inviter.userId)} 邀请好友解锁了新剧集,{currency} +${config.inviteReward}!`, config));
+      await fetch(`https://api.telegram.org/bot${config.botToken}/sendMessage`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: u.invitedBy, text: renderText(`🎉 你的好友看满 ${config.inviteWatchCount} {episode}!已解锁新剧集,{currency} +${config.inviteReward}`, config), reply_markup: { inline_keyboard: [[{ text: '🔥 继续追剧', web_app: { url: config.miniAppUrl } }]] } }),
+      }).catch(() => {});
     }
     json(res, { ok: true, watched: [...u.watched], rewarded, unlockedUpTo: u.unlockedUpTo, points: u.points });
     return;
   }
-
-  // 4.5 催更(按剧统计)
-  // 用积分解锁剧集
-  if (url.pathname === '/api/unlock-points' && req.method === 'POST') {
-    const userId = resolveUser(body.initData, body.userId);
-    const u = getOrCreate(userId);
+  if (url.pathname === '/api/unlock-points') {
+    const userId = resolveUser(d, body.initData, config, body.userId);
+    const u = getOrCreate(d, userId, config.freeEpisodes);
     const ep = Number(body.episode);
-    const cost = CONFIG.pointsPerEpisode;
+    const cost = config.pointsPerEpisode;
     if (u.points >= cost) {
       u.points -= cost;
       u.unlockedUpTo = Math.max(u.unlockedUpTo, ep);
-      await sendGroupNotice(`💰 ${getUName(userId)} 用 ${cost} 积分解锁了一集!`);
+      await sendGroupNotice(config, renderText(`💰 ${getUName(d, userId)} 用 ${cost} {currency} 解锁了一{episode}!`, config));
       json(res, { ok: true, points: u.points, unlockedUpTo: u.unlockedUpTo });
     } else {
       json(res, { ok: false, error: '积分不足', points: u.points });
     }
     return;
   }
-
-  if (url.pathname === '/api/urge' && req.method === 'POST') {
-    const userId = resolveUser(body.initData, body.userId);
-    const drama = body.drama || '默认剧';
-    urgeCount[drama] = (urgeCount[drama] || 0) + 1;
-    json(res, { ok: true, drama, urgeCount: urgeCount[drama] });
+  if (url.pathname === '/api/urge') {
+    const drama = body.drama || config.platformName;
+    d.urgeCount[drama] = (d.urgeCount[drama] || 0) + 1;
+    json(res, { ok: true, drama, urgeCount: d.urgeCount[drama] });
     return;
   }
-
-  // 4. 查询状态
-  if (url.pathname === '/api/state' && req.method === 'GET') {
-    const userId = Number(url.searchParams.get('userId')) || resolveUser(null);
-    const u = getOrCreate(userId);
-    json(res, { userId, points: u.points, unlockedUpTo: u.unlockedUpTo, invitedCount: u.invited.length, watched: [...u.watched] });
-    return;
-  }
-
-  // 5. Stars 支付链接
-  if (url.pathname === '/api/invoice' && req.method === 'POST') {
-    const userId = resolveUser(body.initData, body.userId);
-    const r = await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/createInvoiceLink`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: `解锁 1 集`,
-        description: `${CONFIG.platformName} 用 Stars 解锁下一集`,
-        payload: `unlock_${userId}_${Date.now()}`,
-        currency: 'XTR',
-        prices: [{ label: '解锁 1 集', amount: CONFIG.starsPerEpisode }],
-      }),
-    }).then((r) => r.json());
+  if (url.pathname === '/api/invoice') {
+    const r = await fetch(`https://api.telegram.org/bot${config.botToken}/createInvoiceLink`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: '解锁 1 集', description: '用 Stars 解锁下一集', payload: 'unlock_' + Date.now(), currency: 'XTR', prices: [{ label: '解锁 1 集', amount: config.starsPerEpisode }] }),
+    }).then((x) => x.json());
     if (r.ok) json(res, { ok: true, invoiceUrl: r.result });
     else json(res, { ok: false, error: r.description });
     return;
   }
-
   json(res, { ok: false, error: 'unknown api' });
 }
 
-// ===== 服务器 =====
+// ===== 配置后台 API =====
+async function handleAdmin(req, res, url) {
+  if (url.pathname === '/api/admin/configs' && req.method === 'GET') {
+    return json(res, store.loadConfigs());
+  }
+  if (url.pathname === '/api/admin/save' && req.method === 'POST') {
+    const body = await readBody(req);
+    const pid = body.platformId || 'default';
+    const saved = store.saveConfig(pid, body.config);
+    return json(res, { ok: true, config: saved });
+  }
+  json(res, { ok: false, error: 'unknown admin api' });
+}
+
+// ===== 页面服务 =====
+function serveFile(res, filename, type) {
+  const p = path.join(__dirname, filename);
+  if (!fs.existsSync(p)) { res.writeHead(404); res.end('not found: ' + filename); return; }
+  res.writeHead(200, { 'Content-Type': type + '; charset=utf-8' });
+  res.end(fs.readFileSync(p, 'utf8'));
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
-
-  if (url.pathname.startsWith('/api/')) {
-    await handleApi(req, res, url);
-    return;
-  }
-
-  // 静态:返回 Mini App 页面
-  if (url.pathname === '/' || url.pathname === '/mini-app.html') {
-    const html = fs.readFileSync(path.join(__dirname, 'mini-app.html'), 'utf8');
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(html);
-    return;
-  }
-
-  res.writeHead(404);
-  res.end('not found');
+  if (url.pathname.startsWith('/api/admin')) return handleAdmin(req, res, url);
+  if (url.pathname.startsWith('/api/')) return handleApi(req, res, url);
+  if (url.pathname === '/sdk.js') return serveFile(res, 'sdk.js', 'text/javascript');
+  if (url.pathname === '/admin') return serveFile(res, 'admin.html', 'text/html');
+  if (url.pathname === '/docs') return serveFile(res, 'docs.html', 'text/html');
+  if (url.pathname === '/demo') return serveFile(res, 'demo-platform.html', 'text/html');
+  serveFile(res, 'index.html', 'text/html');
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`Mini App 后端已启动:http://localhost:${PORT}`);
-  console.log(`平台:${CONFIG.platformName} | 剧集:${CONFIG.totalEpisodes} | 免费:${CONFIG.freeEpisodes}`);
-});
+server.listen(PORT, () => console.log(`裂变服务已启动:http://localhost:${PORT} | 配置后台:/admin | 文档:/docs`));

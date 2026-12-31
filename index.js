@@ -1,5 +1,18 @@
 // 通用 TG 裂变 Bot(零依赖,Node.js 内置 fetch 直连 Telegram API)
 const config = require('./config');
+// 从 configs.json 读平台配置(token/称呼/奖励),覆盖 config.js 默认值
+const configStore = require('./config-store');
+const pc = configStore.getConfig(process.env.PLATFORM_ID || 'default');
+if (pc) {
+  if (pc.botToken) config.botToken = pc.botToken;
+  if (pc.botUsername) config.botUsername = pc.botUsername;
+  if (pc.groupUsername) config.groupUsername = pc.groupUsername;
+  if (pc.platformName) config.platform.name = pc.platformName;
+  if (pc.currency) config.currency = pc.currency;
+  if (pc.episode) config.episode = pc.episode;
+  if (pc.inviteReward) config.rewards.inviteRegister = pc.inviteReward;
+  if (pc.newUserBonus) config.rewards.newUserBonus = pc.newUserBonus;
+}
 const TOKEN = config.botToken;
 const API = `https://api.telegram.org/bot${TOKEN}`;
 
@@ -19,6 +32,10 @@ async function callApi(method, params = {}) {
 
 // ===== Mock 数据 =====
 const store = new Map();
+function renderText(tpl) {
+  return tpl.replace(/\{currency\}/g, config.currency.name).replace(/\{episode\}/g, config.episode.name).replace(/\{platform\}/g, config.platform.name);
+}
+
 function getState(userId) {
   if (!store.has(userId)) {
     store.set(userId, {
@@ -98,15 +115,15 @@ async function cmdPoll(chatId) {
 }
 
 async function cmdRules(chatId) {
-  const text = `💰 积分赚取攻略
+  const text = renderText(`💰 {currency} 赚取攻略
 
-- 邀请好友看满 3 集:+300 积分(每天最多 5 位)
-- 当天看完 1 集:+10 积分(每天 1 次)
+- 邀请好友看满 3 {episode}:+300 {currency}(每天最多 5 位)
+- 当天看完 1 {episode}:+10 {currency}(每天 1 次)
 - 连续 7 天看剧:额外 +30 积分
-- 首次绑定 TG 和 App:+100 积分
-- 新用户首次通过邀请链接打开:好友 +200 积分
+- 首次绑定 TG 和 App:+100 {currency}
+- 新用户首次通过邀请链接打开:好友 +200 {currency}
 
-⭐ 100 积分 = 1 集,积分只用于解锁剧集!`;
+⭐ 100 {currency} = 1 {episode},{currency} 只用于解锁剧集!`);
   await callApi('sendMessage', { chat_id: chatId, text });
 }
 
@@ -179,10 +196,10 @@ async function cmdProgress(chatId, userId) {
   const s = getState(userId);
   const text =
 `📊 你的邀请进度(mock)
-- 已邀请观看(看满 3 集):${s.invites} 人
-- 当前积分:${s.points}
+- 已邀请观看(看满 3 {episode}):${s.invites} 人
+- 当前 {currency}:${s.points}
 
-🏆 再邀请 ${Math.max(0, 10 - s.invites)} 位好友看满 3 集,冲击本周 Top10!`;
+🏆 再邀请 ${Math.max(0, 10 - s.invites)} 位好友看满 3 {episode},冲击本周 Top10!`;
   await callApi('sendMessage', { chat_id: chatId, text });
 }
 
@@ -190,7 +207,7 @@ async function cmdTop(chatId) {
   const list = [];
   for (let i = 0; i < 10; i++) list.push({ name: '用户' + (1000 + i), count: 20 - i * 2 });
   const lines = list.map((u, i) => `${['🥇','🥈','🥉'][i] || (i+1)+'.'} ${u.name} - ${u.count} 人`);
-  const text = `🏆 本周拉新榜(mock)\n\n${lines.join('\n')}\n\n邀请好友看剧,冲榜赢 VIP + 积分!`;
+  const text = `🏆 本周拉新榜(mock)\n\n${lines.join('\n')}\n\n邀请好友看剧,冲榜赢 VIP + {currency}!`;
   await callApi('sendMessage', { chat_id: chatId, text });
 }
 

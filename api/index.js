@@ -5,6 +5,9 @@ const CONFIG = {
   botToken: process.env.BOT_TOKEN || '9075999308:AAEom3ylrMpMZ-ikUh1rBkM764TP4aNjrO0',
   botUsername: 'dramarefinery_Bot',
   platformName: process.env.PLATFORM_NAME || 'DramaRefinery',
+  // 称呼(不同平台叫法不同)
+  currency: { name: '积分' },
+  episode: { name: '集' },
   groupChatId: process.env.GROUP_CHAT_ID || '-1005661693523', // 群 chat_id(通报用)
   totalEpisodes: 12,
   freeEpisodes: 1,
@@ -20,6 +23,10 @@ const CONFIG = {
 const users = new Map();
 const userNames = new Map(); // userId -> username
 const urgeCount = {};
+
+function renderText(tpl) {
+  return tpl.replace(/\{currency\}/g, CONFIG.currency.name).replace(/\{episode\}/g, CONFIG.episode.name).replace(/\{platform\}/g, CONFIG.platformName);
+}
 
 function getUName(userId) { return userNames.get(userId) || ('用户' + userId); }
 
@@ -86,7 +93,7 @@ module.exports = async (req, res) => {
       const inviter = getOrCreate(inviterId);
       if (!inviter.invited.includes(inviteeId)) inviter.invited.push(inviteeId);
       u.points += CONFIG.newUserBonus;
-      await sendGroupNotice(`🎉 ${getUName(inviteeId)} 通过邀请加入,得 ${CONFIG.newUserBonus} 积分!`);
+      await sendGroupNotice(renderText(`🎉 ${getUName(inviteeId)} 通过邀请加入,得 ${CONFIG.newUserBonus} {currency}!`));
     }
     send({ ok: true, invitedBy: u.invitedBy });
     return;
@@ -103,12 +110,12 @@ module.exports = async (req, res) => {
       inviter.unlockedUpTo = Math.min(inviter.unlockedUpTo + CONFIG.unlockPerInvite, CONFIG.totalEpisodes - 2);
       inviter.points += CONFIG.inviteReward;
       rewarded = true;
-      await sendGroupNotice(`🎉 ${getUName(inviter.userId)} 邀请好友解锁了新剧集,积分 +${CONFIG.inviteReward}!`);
+      await sendGroupNotice(renderText(`🎉 ${getUName(inviter.userId)} 邀请好友解锁了新剧集,{currency} +${CONFIG.inviteReward}!`));
       // 给邀请人发解锁通知(Bot 主动推送)
       await fetch(`https://api.telegram.org/bot${CONFIG.botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: u.invitedBy, text: `🎉 你的好友看满 ${CONFIG.inviteWatchCount} 集!已解锁新剧集,积分 +${CONFIG.inviteReward}`, reply_markup: { inline_keyboard: [[{ text: '🔥 继续追剧', web_app: { url: CONFIG.miniAppUrl } }]] } }),
+        body: JSON.stringify({ chat_id: u.invitedBy, text: renderText(`🎉 你的好友看满 ${CONFIG.inviteWatchCount} {episode}!已解锁新剧集,{currency} +${CONFIG.inviteReward}`), reply_markup: { inline_keyboard: [[{ text: '🔥 继续追剧', web_app: { url: CONFIG.miniAppUrl } }]] } }),
       }).catch((e) => console.error('解锁通知失败', e.message));
     }
     send({ ok: true, watched: [...u.watched], rewarded, unlockedUpTo: u.unlockedUpTo, points: u.points });
@@ -122,7 +129,7 @@ module.exports = async (req, res) => {
     if (u.points >= cost) {
       u.points -= cost;
       u.unlockedUpTo = Math.max(u.unlockedUpTo, ep);
-      await sendGroupNotice(`💰 ${getUName(userId)} 用 ${cost} 积分解锁了一集!`);
+      await sendGroupNotice(renderText(`💰 ${getUName(userId)} 用 ${cost} {currency} 解锁了一{episode}!`));
       send({ ok: true, points: u.points, unlockedUpTo: u.unlockedUpTo });
     } else {
       send({ ok: false, error: '积分不足', points: u.points });

@@ -98,6 +98,8 @@
   const startParam = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) ||
                      new URLSearchParams(location.search).get('tgWebAppStartParam') || '';
 
+  const platformId = new URLSearchParams(location.search).get('platformId') || 'default';
+
   let state = null;
   let myUserId = null;
   let currentPaywallEp = 2;
@@ -106,7 +108,7 @@
     const r = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ initData, ...body }),
+      body: JSON.stringify({ initData, platformId, ...body }),
     });
     return r.json();
   }

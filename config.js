@@ -6,6 +6,10 @@ module.exports = {
   // 群按钮跳转 Bot 私聊(深链),私聊里再点 web_app 打开 Mini App
   botDeepLink: 'https://t.me/dramarefinery_Bot?startapp=watch',
 
+  // 称呼(不同平台叫法不同)
+  currency: { name: '{currency}' },
+  episode: { name: '集' },
+
   platform: {
     name: 'DramaRefinery',
     siteUrl: 'https://smart-ledger-ruddy.vercel.app/',
@@ -17,8 +21,8 @@ module.exports = {
 
   // ===== 营销话术({platform} 替换平台名,{name} 替换新成员名) =====
   copy: {
-    startText: '🎬 欢迎来到 {platform}!\n\n🔥 全网最爽短剧,免费看\n霸总 · 逆袭 · 甜宠 · 复仇……点开就上头\n\n🏆 邀请好友看剧,冲本周拉新榜\n赢 VIP + 积分大奖!\n\n👇 点下方按钮,立即追剧',
-    welcomeText: '👋 欢迎 {name} 加入 {platform}!\n\n🔥 全网爆款短剧,免费看\n霸总 · 逆袭 · 甜宠 · 复仇……应有尽有\n\n🗳️ 群投票:选首部首发短剧 → 发送 /poll 参与\n🎁 招首批体验官 50 人:送 900 积分,提前看第 10 集!\n\n💰 邀请好友看满 3 集,最高解锁 3 集!(发送 /rules 看攻略)\n🏆 冲周榜赢 VIP + 积分!\n📊 /progress 查进度 · 🏅 /top 看榜单\n\n👇 点下方按钮,立即追剧',
+    startText: '🎬 欢迎来到 {platform}!\n\n🔥 全网最爽短剧,免费看\n霸总 · 逆袭 · 甜宠 · 复仇……点开就上头\n\n🏆 邀请好友看剧,冲本周拉新榜\n赢 VIP + {currency}大奖!\n\n👇 点下方按钮,立即追剧',
+    welcomeText: '👋 欢迎 {name} 加入 {platform}!\n\n🔥 全网爆款短剧,免费看\n霸总 · 逆袭 · 甜宠 · 复仇……应有尽有\n\n🗳️ 群投票:选首部首发短剧 → 发送 /poll 参与\n🎁 招首批体验官 50 人:送 900 {currency},提前看第 10 集!\n\n💰 邀请好友看满 3 {episode},最高解锁 3 {episode}!(发送 /rules 看攻略)\n🏆 冲周榜赢 VIP + {currency}!\n📊 /progress 查进度 · 🏅 /top 看榜单\n\n👇 点下方按钮,立即追剧',
   },
 
   // ===== 选剧投票 =====
@@ -31,8 +35,8 @@ module.exports = {
   slice: {
     time: '20:00',   // 每天发送时间(24小时制 HH:MM)
     videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',    // 模拟切片视频(上线换短剧切片)
-    caption: '🔥 精彩片段抢先看!\n\n🎬 后续剧情更精彩,点下方按钮看完整第 1 集 👇',
-    buttonText: '🎬 直达第 1 集',
+    caption: '🔥 精彩片段抢先看!\n\n🎬 后续剧情更精彩,点下方按钮看完整第 1 {episode} 👇',
+    buttonText: '🎬 直达第 1 {episode}',
   },
 
   // ===== 战报(每天更新置顶) =====
@@ -42,7 +46,7 @@ module.exports = {
 
   // ===== 活动文案 =====
   campaign: {
-    voteNotice: '🗳️ 群投票:选首部首发短剧 → 发送 /poll 参与!\n\n🎁 首批体验官招募:从投票者中选 50 人,送 900 积分,提前看到第 10 集,并反馈第 1 集结尾是否够吸引人。\n\n👇 回复 /poll 参与投票',
+    voteNotice: '🗳️ 群投票:选首部首发短剧 → 发送 /poll 参与!\n\n🎁 首批体验官招募:从投票者中选 50 人,送 900 {currency},提前看到第 10 集,并反馈第 1 {episode}结尾是否够吸引人。\n\n👇 回复 /poll 参与投票',
   },
 
   // 反广告配置
@@ -61,7 +65,7 @@ module.exports = {
     inviteRegister: 5,
     newUserBonus: 3,
     groupInvite: 2,
-    weeklyTop: '30 天 VIP + 500 积分',
+    weeklyTop: '30 天 VIP + 500 {currency}',
   },
 
   mock: { enabled: true },

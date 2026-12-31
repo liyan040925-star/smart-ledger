@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>短剧裂变 · API 文档</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,"PingFang SC",sans-serif; background:#0f1115; color:#e6e8ec; padding:24px; line-height:1.7; }
+  .wrap { max-width:820px; margin:0 auto; }
+  h1 { font-size:24px; margin-bottom:8px; }
+  h2 { font-size:18px; margin:24px 0 10px; color:#ffd166; }
+  code { background:#1a1e26; padding:2px 6px; border-radius:4px; font-size:13px; color:#7ee2a8; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:13px; }
+  th, td { border:1px solid #2a313d; padding:8px 10px; text-align:left; }
+  th { background:#1a1e26; }
+  .api { background:#1a1e26; border-radius:10px; padding:14px; margin:10px 0; }
+  .api .m { color:#2ea6ff; font-weight:700; }
+  .note { background:#1f2a1f; border-radius:8px; padding:12px; margin:16px 0; font-size:13px; color:#7ee2a8; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>短剧裂变 · API 文档</h1>
+  <p>一套裂变组件,短剧平台通过 <code>platformId</code> 参数复用同一套接口。</p>
+
+  <div class="note">所有裂变 API 都带 <code>platformId</code>(URL query 或 body),后端按它读取对应平台的配置。默认 <code>default</code>。</div>
+
+  <h2>裂变 API</h2>
+
+  <div class="api"><span class="m">POST</span> /api/init — 初始化/获取用户状态</div>
+  <table><tr><th>入参</th><th>说明</th></tr><tr><td>initData</td><td>Telegram initData(身份校验)</td></tr><tr><td>platformId</td><td>平台 ID</td></tr></table>
+
+  <div class="api"><span class="m">POST</span> /api/invite — 记录邀请关系(好友通过邀请链接进来)</div>
+  <table><tr><th>入参</th><th>说明</th></tr><tr><td>inviterId</td><td>邀请人 ID(从 startapp 短码解析)</td></tr></table>
+
+  <div class="api"><span class="m">POST</span> /api/watch — 记录观看进度</div>
+  <table><tr><th>入参</th><th>说明</th></tr><tr><td>episode</td><td>集数</td></tr></table>
+
+  <div class="api"><span class="m">POST</span> /api/unlock-points — 用货币解锁剧集</div>
+  <table><tr><th>入参</th><th>说明</th></tr><tr><td>episode</td><td>要解锁的集数</td></tr></table>
+
+  <div class="api"><span class="m">POST</span> /api/urge — 催更(按剧统计)</div>
+
+  <div class="api"><span class="m">POST</span> /api/invoice — 生成 Stars 支付链接</div>
+
+  <h2>配置后台 API</h2>
+  <div class="api"><span class="m">GET</span> /api/admin/configs — 列出所有平台配置</div>
+  <div class="api"><span class="m">POST</span> /api/admin/save — 保存某平台配置</div>
+
+  <h2>SDK 接入(非侵入式)</h2>
+<p>平台网页引入 SDK,卡点处一行调用,不改平台原有邀请逻辑。</p>
+<pre style="background:#11151c;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;line-height:1.7;">&lt;script src="/sdk.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  // 初始化
+  TGFission.init({ platformId: 'default' });
+
+  // 第 2 集卡点处,一行调用
+  TGFission.unlock({
+    episode: 2,
+    onUnlocked: () =&gt; play(2)  // 解锁成功回调
+  });
+&lt;/script&gt;</pre>
+<p><b>SDK 方法:</b></p>
+<table>
+  <tr><th>方法</th><th>说明</th></tr>
+  <tr><td><code>TGFission.init({ platformId })</code></td><td>初始化,填平台 ID</td></tr>
+  <tr><td><code>TGFission.unlock({ episode, onUnlocked })</code></td><td>卡点处调用,弹邀请解锁浮层,好友看满后回调 onUnlocked</td></tr>
+</table>
+<p>演示页:<a href="/demo" style="color:#2ea6ff;">/demo</a></p>
+
+<h2>集成方式</h2>
+  <p>1. 打开 <a href="/admin" style="color:#2ea6ff;">/admin</a> 填平台配置;</p>
+  <p>2. 生成集成链接 <code>/app?platformId=xxx</code>;</p>
+  <p>3. 把这个链接作为 Mini App 入口(配到 BotFather),或在短剧平台里 iframe/跳转嵌入。</p>
+
+  <h2>配置字段</h2>
+  <table>
+    <tr><th>字段</th><th>说明</th></tr>
+    <tr><td>platformName</td><td>平台名</td></tr>
+    <tr><td>botToken / botUsername</td><td>每个平台自己的 Bot</td></tr>
+    <tr><td>groupChatId / groupUsername</td><td>群(播报用)</td></tr>
+    <tr><td>currency.name</td><td>货币称呼(积分/金币/钻石)</td></tr>
+    <tr><td>episode.name</td><td>剧集单位(集/话/章)</td></tr>
+    <tr><td>inviteReward / newUserBonus / pointsPerEpisode</td><td>奖励与解锁花费</td></tr>
+    <tr><td>inviteWatchCount / unlockPerInvite / freeEpisodes / totalEpisodes</td><td>解锁规则</td></tr>
+  </table>
+</div>
+</body>
+</html>

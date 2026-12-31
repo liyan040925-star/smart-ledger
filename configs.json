@@ -1,0 +1,28 @@
+{
+  "default": {
+    "platformId": "default",
+    "platformName": "DramaRefinery",
+    "botToken": "9075999308:AAEom3ylrMpMZ-ikUh1rBkM764TP4aNjrO0",
+    "botUsername": "@dramarefinery_Bot",
+    "groupChatId": "-1005661693523",
+    "groupUsername": "dramarefinery",
+    "miniAppUrl": "https://smart-ledger-ruddy.vercel.app/",
+    "currency": {
+      "name": "积分"
+    },
+    "episode": {
+      "name": "集"
+    },
+    "totalEpisodes": 12,
+    "freeEpisodes": 1,
+    "unlockPerInvite": 3,
+    "inviteWatchCount": 3,
+    "inviteReward": 300,
+    "newUserBonus": 200,
+    "dailyWatch": 10,
+    "weeklyStreak": 30,
+    "bindBonus": 100,
+    "pointsPerEpisode": 100,
+    "starsPerEpisode": 100
+  }
+}

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>短剧平台接入示例(用 SDK 加裂变)</title>
+<script src="/sdk.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:-apple-system,"PingFang SC",sans-serif; background:#0f1115; color:#e6e8ec; display:flex; justify-content:center; min-height:100vh; }
+  .app { width:390px; max-width:100vw; min-height:100vh; background:#171a21; padding:16px; }
+  h1 { font-size:20px; margin-bottom:6px; }
+  .sub { font-size:12px; color:#7a828e; margin-bottom:16px; }
+  .ep { background:#1e232d; border-radius:10px; padding:16px; margin-bottom:10px; cursor:pointer; font-size:15px; font-weight:600; }
+  .ep.locked { color:#5c6470; }
+  .ep.free { color:#ffd166; border:1px solid #3a4a63; }
+  .ep.unlocked { color:#7ee2a8; }
+  .player { background:#000; border-radius:10px; aspect-ratio:16/9; display:flex; align-items:center; justify-content:center; font-size:40px; margin-bottom:16px; }
+  .note { background:#1f2a1f; border-radius:8px; padding:10px; font-size:12px; color:#7ee2a8; margin-bottom:14px; line-height:1.6; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🎬 短剧平台(示例)</h1>
+  <div class="sub">这是"平台自己的网页",剧集、UI、品牌都是平台的。只在第 2 集卡点处调用了我们的 SDK。</div>
+  <div class="note">📌 接入方式:网页引入 &lt;script src="/sdk.js"&gt;,卡点处一行 <code>TGFission.unlock()</code>。平台自己的邀请码、看剧逻辑都不动。</div>
+
+  <div class="player" id="player">▶️</div>
+
+  <div class="ep free" onclick="play(1)">第 1 集(免费)</div>
+  <div class="ep locked" id="ep2" onclick="tryUnlock(2)">🔒 第 2 集</div>
+  <div class="ep locked" id="ep3" onclick="tryUnlock(3)">🔒 第 3 集</div>
+</div>
+
+<script>
+  TGFission.init({ platformId: 'default' });
+  const unlocked = new Set([1]);
+
+  function play(n) {
+    document.getElementById('player').textContent = '▶️ 播放第 ' + n + ' 集';
+  }
+
+  async function tryUnlock(n) {
+    if (unlocked.has(n)) { play(n); return; }
+    // ===== 平台网页唯一要加的一行:卡点处调 SDK =====
+    TGFission.unlock({
+      episode: n,
+      onUnlocked: (state) => {
+        // 解锁成功:平台继续播放
+        for (let i = 1; i <= state.unlockedUpTo; i++) unlocked.add(i);
+        refresh();
+        play(n);
+      },
+    });
+  }
+
+  function refresh() {
+    for (let n = 1; n <= 3; n++) {
+      const el = document.getElementById('ep' + n);
+      if (!el) continue;
+      if (unlocked.has(n)) { el.className = 'ep unlocked'; el.textContent = '第 ' + n + ' 集(已解锁)'; }
+    }
+  }
+</script>
+</body>
+</html>
