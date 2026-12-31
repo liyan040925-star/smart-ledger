@@ -13,6 +13,18 @@ if (pc) {
   if (pc.inviteReward) config.rewards.inviteRegister = pc.inviteReward;
   if (pc.newUserBonus) config.rewards.newUserBonus = pc.newUserBonus;
 }
+// 热重载:定时重新读配置(称呼/奖励等改后自动生效;token 需重启)
+setInterval(() => {
+  const p2 = configStore.getConfig(process.env.PLATFORM_ID || 'default');
+  if (p2) {
+    if (p2.currency) config.currency = p2.currency;
+    if (p2.episode) config.episode = p2.episode;
+    if (p2.platformName) config.platform.name = p2.platformName;
+    if (p2.inviteReward) config.rewards.inviteRegister = p2.inviteReward;
+    if (p2.newUserBonus) config.rewards.newUserBonus = p2.newUserBonus;
+  }
+}, 30000);
+
 const TOKEN = config.botToken;
 const API = `https://api.telegram.org/bot${TOKEN}`;
 

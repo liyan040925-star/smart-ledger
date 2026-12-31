@@ -176,7 +176,9 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/admin') return serveFile(res, 'admin.html', 'text/html');
   if (url.pathname === '/docs') return serveFile(res, 'docs.html', 'text/html');
   if (url.pathname === '/demo') return serveFile(res, 'demo-platform.html', 'text/html');
-  serveFile(res, 'index.html', 'text/html');
+  if (url.pathname === '/app') return serveFile(res, 'index.html', 'text/html');
+  if (url.pathname === '/poster.html') return serveFile(res, 'poster.html', 'text/html');
+  serveFile(res, 'home.html', 'text/html'); // 默认门户页
 });
 
 const PORT = process.env.PORT || 3000;
