@@ -45,7 +45,7 @@ function verifyInitData(initData, botToken) {
 }
 
 function resolveUser(initData, testUserId) {
-  if (initData) { const v = verifyInitData(initData, CONFIG.botToken); if (v.ok) return v.user.id; }
+  if (initData) { const v = verifyInitData(initData, CONFIG.botToken); if (v.ok) { const name = v.user.username || v.user.first_name || v.user.last_name || ''; if (name) userNames.set(v.user.id, name); return v.user.id; } }
   if (testUserId) return Number(testUserId);
   return 888888;
 }
